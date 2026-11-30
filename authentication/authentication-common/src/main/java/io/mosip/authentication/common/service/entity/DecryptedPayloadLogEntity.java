@@ -47,6 +47,12 @@ public class DecryptedPayloadLogEntity implements Persistable<String> {
 	@Column(name = "decrypted_response")
 	private String decryptedResponse;
 
+	@Column(name = "bio_sdk_request")
+	private String bioSdkRequest;
+
+	@Column(name = "bio_sdk_response")
+	private String bioSdkResponse;
+
 	@Column(name = "response_status")
 	private String responseStatus;
 

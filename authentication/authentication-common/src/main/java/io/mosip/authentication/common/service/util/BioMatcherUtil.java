@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import io.mosip.authentication.common.service.biosdklog.BioSdkLogContext;
+import io.mosip.authentication.common.service.biosdklog.BioSdkLogService;
 import io.mosip.authentication.core.constant.IdAuthCommonConstants;
 import io.mosip.authentication.core.constant.IdAuthenticationErrorConstants;
 import io.mosip.authentication.core.exception.IdAuthenticationBusinessException;
@@ -75,6 +77,10 @@ public class BioMatcherUtil {
 	
 	@Autowired
 	private CbeffUtil cbeffUtil;
+
+	/** Optional: records each Bio SDK call in ida.nira_bio_sdk_log when nira.logging.bio-sdk.enabled=true. */
+	@Autowired(required = false)
+	private BioSdkLogService bioSdkLogService;
 
 	/**
 	 * Match function.
@@ -152,7 +158,20 @@ public class BioMatcherUtil {
 								);
 								logger.info("Verification input stored at {}", filePath);
 							}
-							res =  bioProvider.verify(sample, record, modality, flags);
+							BioSdkLogContext sdkLogContext = bioSdkLogService == null ? null
+									: bioSdkLogService.begin(modality.name(), bioProvider.getClass().getName(), flags, sample, record);
+							try {
+								res =  bioProvider.verify(sample, record, modality, flags);
+							} catch (Exception e) {
+								// Record the failure, then rethrow unchanged so behaviour is the same as before.
+								if (bioSdkLogService != null) {
+									bioSdkLogService.completeWithError(sdkLogContext, e);
+								}
+								throw e;
+							}
+							if (bioSdkLogService != null) {
+								bioSdkLogService.completeWithResult(sdkLogContext, res);
+							}
 							logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "match response : " + res + " for " + modality);
 							if(!res) {
 								break;

@@ -244,4 +244,29 @@ public class DecryptedPayloadLogServiceTest {
 		}
 		assertEquals("every request has its own record id", n, ids.size());
 	}
+
+	// Bio SDK calls recorded on the context are stored in the same record
+	@Test
+	public void bioSdkCallsArePersistedWithTheRecord() {
+		DecryptedPayloadLogService svc = service(true, Runnable::run);
+		DecryptedPayloadLogContext ctx = svc.begin(post("/idauthentication/v1/auth/partner/key"));
+		ctx.addBioSdkRequest("{\"seq\":1,\"modality\":\"FINGER\"}");
+		ctx.addBioSdkRequest("{\"seq\":2,\"modality\":\"FACE\"}");
+		ctx.addBioSdkResponse("{\"seq\":1,\"outcome\":\"MATCH\"}");
+		svc.complete(ctx, "{\"response\":{}}", 200, DecryptedPayloadLogService.OUTCOME_SUCCESS, null);
+
+		DecryptedPayloadLogEntity e = saved.get(0);
+		assertEquals("[{\"seq\":1,\"modality\":\"FINGER\"},{\"seq\":2,\"modality\":\"FACE\"}]", e.getBioSdkRequest());
+		assertEquals("[{\"seq\":1,\"outcome\":\"MATCH\"}]", e.getBioSdkResponse());
+	}
+
+	// No SDK calls -> columns stay null
+	@Test
+	public void bioSdkColumnsNullWithoutCalls() {
+		DecryptedPayloadLogService svc = service(true, Runnable::run);
+		DecryptedPayloadLogContext ctx = svc.begin(post("/idauthentication/v1/auth/partner/key"));
+		svc.complete(ctx, "{\"response\":{}}", 200, DecryptedPayloadLogService.OUTCOME_SUCCESS, null);
+		assertNull(saved.get(0).getBioSdkRequest());
+		assertNull(saved.get(0).getBioSdkResponse());
+	}
 }

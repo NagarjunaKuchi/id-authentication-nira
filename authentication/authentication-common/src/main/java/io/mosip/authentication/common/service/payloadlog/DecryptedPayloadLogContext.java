@@ -1,7 +1,10 @@
 package io.mosip.authentication.common.service.payloadlog;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Per-request holder for the data collected while a request flows through the
@@ -22,6 +25,11 @@ public final class DecryptedPayloadLogContext {
 	private final AtomicBoolean completed = new AtomicBoolean(false);
 
 	private volatile String decryptedRequest;
+
+	/** Bio SDK calls made while serving this request (JSON objects, one per call). */
+	private final AtomicInteger bioSdkSeq = new AtomicInteger();
+	private final List<String> bioSdkRequests = new CopyOnWriteArrayList<>();
+	private final List<String> bioSdkResponses = new CopyOnWriteArrayList<>();
 
 	DecryptedPayloadLogContext(String id, String endpoint, String httpMethod,
 			LocalDateTime requestTimestamp, long startNanos) {
@@ -72,5 +80,31 @@ public final class DecryptedPayloadLogContext {
 
 	public boolean isCompleted() {
 		return completed.get();
+	}
+
+	/** Number of Bio SDK calls recorded so far for this request. */
+	public int getBioSdkCallCount() {
+		return bioSdkSeq.get();
+	}
+
+	/** Next 1-based sequence number linking a Bio SDK request entry to its response entry. */
+	public int nextBioSdkSeq() {
+		return bioSdkSeq.incrementAndGet();
+	}
+
+	public void addBioSdkRequest(String json) {
+		bioSdkRequests.add(json);
+	}
+
+	public void addBioSdkResponse(String json) {
+		bioSdkResponses.add(json);
+	}
+
+	public List<String> getBioSdkRequests() {
+		return bioSdkRequests;
+	}
+
+	public List<String> getBioSdkResponses() {
+		return bioSdkResponses;
 	}
 }

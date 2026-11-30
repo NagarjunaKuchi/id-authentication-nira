@@ -8,6 +8,7 @@
 -- Modified Date        Modified By         Comments / Remarks
 -- ------------------------------------------------------------------------------------------
 -- Nov-2026				NIRA				Created nira_decrypted_payload_log table
+-- Nov-2026				NIRA				Added bio_sdk_request and bio_sdk_response columns (Bio SDK call log)
 -- ------------------------------------------------------------------------------------------
 
 -- object: ida.nira_decrypted_payload_log | type: TABLE --
@@ -18,6 +19,8 @@ CREATE TABLE ida.nira_decrypted_payload_log(
 	http_method character varying(10),
 	decrypted_request text,
 	decrypted_response text,
+	bio_sdk_request text,
+	bio_sdk_response text,
 	response_status character varying(64),
 	error_message character varying(4000),
 	request_timestamp timestamp NOT NULL,
@@ -41,6 +44,10 @@ COMMENT ON COLUMN ida.nira_decrypted_payload_log.http_method IS 'HTTP Method: HT
 COMMENT ON COLUMN ida.nira_decrypted_payload_log.decrypted_request IS 'Decrypted Request: JSON of the request after decryption, with sensitive fields masked. Null if decryption failed or the call has no body.';
 -- ddl-end --
 COMMENT ON COLUMN ida.nira_decrypted_payload_log.decrypted_response IS 'Decrypted Response: Plaintext JSON response before signing, with sensitive fields masked.';
+-- ddl-end --
+COMMENT ON COLUMN ida.nira_decrypted_payload_log.bio_sdk_request IS 'Bio SDK Request: JSON array, one element per Bio SDK call made while serving the request (modality, flags, sample and record descriptions). Biometric data is not stored unless nira.logging.bio-sdk.include-biometric-data=true. Null when no SDK call was recorded.';
+-- ddl-end --
+COMMENT ON COLUMN ida.nira_decrypted_payload_log.bio_sdk_response IS 'Bio SDK Response: JSON array, one element per Bio SDK call, paired with bio_sdk_request by seq (outcome MATCH, NO_MATCH or EXCEPTION, result, SDK reply and error text on failure). Null when no SDK call was recorded.';
 -- ddl-end --
 COMMENT ON COLUMN ida.nira_decrypted_payload_log.response_status IS 'Response Status: HTTP status and business outcome, e.g. 200/SUCCESS, 200/FAILED, 200/ERROR.';
 -- ddl-end --

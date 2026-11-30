@@ -3,6 +3,7 @@ package io.mosip.authentication.common.service.payloadlog;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -198,6 +199,8 @@ public class DecryptedPayloadLogService {
 			entity.setHttpMethod(ctx.getHttpMethod());
 			entity.setDecryptedRequest(masker.mask(request));
 			entity.setDecryptedResponse(masker.mask(response));
+			entity.setBioSdkRequest(toJsonArray(ctx.getBioSdkRequests()));
+			entity.setBioSdkResponse(toJsonArray(ctx.getBioSdkResponses()));
 			entity.setResponseStatus(status);
 			// Business failures (HTTP 200 with an errors array) carry no exception message.
 			entity.setErrorMessage(error != null ? error : truncate(extractResponseErrors(response), MAX_ERROR_LENGTH));
@@ -238,6 +241,11 @@ public class DecryptedPayloadLogService {
 		} catch (java.io.IOException | RuntimeException e) {
 			return null;
 		}
+	}
+
+	/** Joins JSON objects into a JSON array text, or null when there are none. */
+	private static String toJsonArray(List<String> jsonObjects) {
+		return jsonObjects == null || jsonObjects.isEmpty() ? null : "[" + String.join(",", jsonObjects) + "]";
 	}
 
 	private static String truncate(String value, int max) {
