@@ -66,6 +66,10 @@ public class BioMatcherUtil {
 	@Autowired
 	private BioAPIFactory bioApiFactory;
 	
+	/** Writes raw probe/gallery biometrics to bio-verify-*.json in java.io.tmpdir. Off by default: contains raw biometric data. */
+	@Value("${nira.logging.bio-verify-file.enabled:false}")
+	private boolean writeVerifyInputFile;
+
 	@Value("${" + IDA_BDB_PROCESSED_LEVEL + ":" + BDB_DEAULT_PROCESSED_LEVEL + "}")
 	private String bdbProcessedLevel;
 	
@@ -122,30 +126,32 @@ public class BioMatcherUtil {
 							BiometricRecord recordGallery = new BiometricRecord();
 							recordGallery.setSegments(record);
 
-							Map<String, Object> payload = new LinkedHashMap<>();
-							payload.put("sample", sampleRecord);
-							payload.put("record", recordGallery);
-							payload.put("modality", modality);
-							payload.put("flags", flags);
+							if (writeVerifyInputFile) {
+								Map<String, Object> payload = new LinkedHashMap<>();
+								payload.put("sample", sampleRecord);
+								payload.put("record", recordGallery);
+								payload.put("modality", modality);
+								payload.put("flags", flags);
 
-							ObjectMapper mapper = new ObjectMapper();
+								ObjectMapper mapper = new ObjectMapper();
 
-							String json = mapper.writerWithDefaultPrettyPrinter()
-									.writeValueAsString(payload);
-							Path tempDir = Paths.get(System.getProperty("java.io.tmpdir"));
+								String json = mapper.writerWithDefaultPrettyPrinter()
+										.writeValueAsString(payload);
+								Path tempDir = Paths.get(System.getProperty("java.io.tmpdir"));
 
-							String uniqueRefId = flags.getOrDefault("uniqueRefID", UUID.randomUUID().toString());
+								String uniqueRefId = flags.getOrDefault("uniqueRefID", UUID.randomUUID().toString());
 
-							Path filePath = tempDir.resolve(
-									"bio-verify-" + uniqueRefId + ".json");
+								Path filePath = tempDir.resolve(
+										"bio-verify-" + uniqueRefId + ".json");
 
-							Files.writeString(
-									filePath,
-									json,
-									StandardOpenOption.CREATE,
-									StandardOpenOption.TRUNCATE_EXISTING
-							);
-							logger.info("Verification input stored at {}", filePath);
+								Files.writeString(
+										filePath,
+										json,
+										StandardOpenOption.CREATE,
+										StandardOpenOption.TRUNCATE_EXISTING
+								);
+								logger.info("Verification input stored at {}", filePath);
+							}
 							res =  bioProvider.verify(sample, record, modality, flags);
 							logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "match response : " + res + " for " + modality);
 							if(!res) {
