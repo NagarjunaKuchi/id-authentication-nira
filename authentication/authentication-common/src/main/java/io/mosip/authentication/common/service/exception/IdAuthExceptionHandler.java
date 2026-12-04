@@ -106,6 +106,8 @@ public class IdAuthExceptionHandler extends ResponseEntityExceptionHandler {
 		mosipLogger.error(IdAuthCommonConstants.SESSION_ID, EVENT_EXCEPTION, ex.getClass().getName(),
 				ex.toString() + "\n Request : " + request + "\n Status returned : " + HttpStatus.OK + "\n"
 						+ ExceptionUtils.getStackTrace(ex));
+		// Remember the real cause for auth statistics (no-op unless enabled).
+		io.mosip.authentication.common.service.authstats.AuthStatsHolder.recordUnhandled(ex);
 		IDAuthenticationUnknownException unknownException = new IDAuthenticationUnknownException(
 				IdAuthenticationErrorConstants.UNABLE_TO_PROCESS);
 		mosipLogger.debug(IdAuthCommonConstants.SESSION_ID, EVENT_EXCEPTION, "Changing exception",

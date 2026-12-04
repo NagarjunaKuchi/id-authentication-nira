@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import io.mosip.authentication.common.service.authstats.AuthStatsHolder;
 import io.mosip.authentication.core.constant.IdAuthCommonConstants;
 import io.mosip.authentication.core.constant.IdAuthenticationErrorConstants;
 import io.mosip.authentication.core.exception.IdAuthenticationBusinessException;
@@ -152,7 +153,23 @@ public class BioMatcherUtil {
 								);
 								logger.info("Verification input stored at {}", filePath);
 							}
-							res =  bioProvider.verify(sample, record, modality, flags);
+							long sdkStartNanos = System.nanoTime();
+							Throwable sdkError = null;
+							Boolean sdkResult = null;
+							try {
+								res =  bioProvider.verify(sample, record, modality, flags);
+								sdkResult = res;
+							} catch (RuntimeException e) {
+								sdkError = e;
+								throw e;
+							} finally {
+								// Auth statistics (nira.logging.auth-stats.enabled); no-op when disabled.
+								if (AuthStatsHolder.isActive()) {
+									AuthStatsHolder.recordBioCall(modality.name(), sample.size(), record.size(),
+											bdbBytes(sample), bdbBytes(record), sdkResult, sdkError,
+											(System.nanoTime() - sdkStartNanos) / 1_000_000L);
+								}
+							}
 							logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "match response : " + res + " for " + modality);
 							if(!res) {
 								break;
@@ -178,6 +195,17 @@ public class BioMatcherUtil {
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Match Result: " + res);
 	
 		return res ? (double)  100 : (double) 0;
+	}
+
+	/** Total BDB size in bytes of the given BIRs; sizes only, no biometric data is read out. */
+	private static long bdbBytes(List<BIR> birs) {
+		long total = 0;
+		for (BIR bir : birs) {
+			if (bir != null && bir.getBdb() != null) {
+				total += bir.getBdb().length;
+			}
+		}
+		return total;
 	}
 
 	/**

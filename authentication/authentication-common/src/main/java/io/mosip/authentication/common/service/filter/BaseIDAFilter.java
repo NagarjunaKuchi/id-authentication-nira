@@ -41,6 +41,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.authentication.common.manager.IdAuthFraudAnalysisEventManager;
 import io.mosip.authentication.common.service.exception.IdAuthExceptionHandler;
 import io.mosip.authentication.common.service.integration.KeyManager;
+import io.mosip.authentication.common.service.authstats.AuthStatsContext;
+import io.mosip.authentication.common.service.authstats.AuthStatsService;
 import io.mosip.authentication.common.service.payloadlog.DecryptedPayloadLogContext;
 import io.mosip.authentication.common.service.payloadlog.DecryptedPayloadLogService;
 import io.mosip.authentication.common.service.util.EnvUtil;
@@ -103,6 +105,12 @@ public abstract class BaseIDAFilter implements Filter {
 	 */
 	protected DecryptedPayloadLogService payloadLogService;
 
+	/**
+	 * Optional: records authentication statistics and BioSDK calls; does nothing
+	 * unless nira.logging.auth-stats.enabled=true.
+	 */
+	protected AuthStatsService authStatsService;
+
 	/*
 	 * (non-Javadoc)
 	 * 
@@ -121,6 +129,10 @@ public abstract class BaseIDAFilter implements Filter {
 		String[] payloadLogBeans = context.getBeanNamesForType(DecryptedPayloadLogService.class);
 		payloadLogService = payloadLogBeans != null && payloadLogBeans.length > 0
 				? context.getBean(DecryptedPayloadLogService.class)
+				: null;
+		String[] authStatsBeans = context.getBeanNamesForType(AuthStatsService.class);
+		authStatsService = authStatsBeans != null && authStatsBeans.length > 0
+				? context.getBean(AuthStatsService.class)
 				: null;
 	}
 
@@ -161,6 +173,7 @@ public abstract class BaseIDAFilter implements Filter {
 		
 		DecryptedPayloadLogContext payloadLogContext = payloadLogService == null ? null
 				: payloadLogService.begin(requestWrapper);
+		AuthStatsContext authStatsContext = authStatsService == null ? null : authStatsService.begin(requestWrapper);
 		Map<String, Object> requestBody = null;
 		try {
 			requestBody = getRequestBody(requestWrapper.getInputStream());
@@ -171,6 +184,7 @@ public abstract class BaseIDAFilter implements Filter {
 				consumeResponse(requestWrapper, responseWrapper, responseAsString, requestTime, requestBody);
 				response.getWriter().write(responseAsString);
 				completePayloadLog(payloadLogContext, requestWrapper, responseAsString, responseWrapper.getStatus());
+				completeAuthStats(authStatsContext, requestWrapper, responseAsString, responseWrapper.getStatus());
 				return;
 			}
 			
@@ -185,6 +199,7 @@ public abstract class BaseIDAFilter implements Filter {
 			consumeResponse(requestWrapper, responseWrapper, responseAsString, requestTime, requestBody);
 			response.getWriter().write(responseAsString);
 			completePayloadLog(payloadLogContext, requestWrapper, responseAsString, responseWrapper.getStatus());
+			completeAuthStats(authStatsContext, requestWrapper, responseAsString, responseWrapper.getStatus());
 		} catch (IdAuthenticationAppException  e) {
 			mosipLogger.error(IdAuthCommonConstants.SESSION_ID, EVENT_FILTER, BASE_IDA_FILTER,
 					"\n" + ExceptionUtils.getStackTrace(e));
@@ -201,6 +216,13 @@ public abstract class BaseIDAFilter implements Filter {
 				payloadLogService.complete(payloadLogContext, responseWrapper.toString(), responseWrapper.getStatus(),
 						DecryptedPayloadLogService.OUTCOME_ERROR, "Request terminated before a response was captured");
 			}
+			if (authStatsContext != null) {
+				if (!authStatsContext.isCompleted()) {
+					authStatsService.complete(authStatsContext, responseWrapper.toString(), responseWrapper.getStatus(),
+							AuthStatsService.OUTCOME_ERROR, "Request terminated before a response was captured");
+				}
+				authStatsService.end();
+			}
 		}
 		
 
@@ -212,6 +234,9 @@ public abstract class BaseIDAFilter implements Filter {
 	 */
 	protected void captureDecryptedRequest(ResettableStreamHttpServletRequest requestWrapper,
 			java.util.function.Supplier<String> decryptedRequest) {
+		if (authStatsService != null) {
+			authStatsService.captureDecryptedRequest(AuthStatsService.contextOf(requestWrapper), decryptedRequest);
+		}
 		if (payloadLogService != null) {
 			payloadLogService.captureDecryptedRequest(DecryptedPayloadLogService.contextOf(requestWrapper),
 					decryptedRequest);
@@ -231,6 +256,19 @@ public abstract class BaseIDAFilter implements Filter {
 				: Boolean.parseBoolean(String.valueOf(status)) ? DecryptedPayloadLogService.OUTCOME_SUCCESS
 						: DecryptedPayloadLogService.OUTCOME_FAILED;
 		payloadLogService.complete(ctx, responseAsString, httpStatus, outcome, null);
+	}
+
+	private void completeAuthStats(AuthStatsContext ctx, ResettableStreamHttpServletRequest requestWrapper,
+			String responseAsString, int httpStatus) {
+		if (ctx == null) {
+			return;
+		}
+		Map<String, Object> metadata = requestWrapper.getMetadata();
+		Object status = metadata == null ? null : metadata.get(IdAuthCommonConstants.STATUS);
+		String outcome = status == null ? AuthStatsService.OUTCOME_UNKNOWN
+				: Boolean.parseBoolean(String.valueOf(status)) ? AuthStatsService.OUTCOME_SUCCESS
+						: AuthStatsService.OUTCOME_FAILED;
+		authStatsService.complete(ctx, responseAsString, httpStatus, outcome, null);
 	}
 
 	private void addIdAndVersionToRequestMetadata(ResettableStreamHttpServletRequest requestWrapper) {
@@ -316,6 +354,12 @@ public abstract class BaseIDAFilter implements Filter {
 			// The plaintext error response, captured before it is signed/returned.
 			payloadLogService.complete(DecryptedPayloadLogService.contextOf(requestWrapper), responseAsString,
 					responseWrapper.getStatus(), DecryptedPayloadLogService.OUTCOME_ERROR,
+					ex.getErrorCode() + ": " + ex.getErrorText());
+		}
+
+		if (authStatsService != null) {
+			authStatsService.complete(AuthStatsService.contextOf(requestWrapper), responseAsString,
+					responseWrapper.getStatus(), AuthStatsService.OUTCOME_ERROR,
 					ex.getErrorCode() + ": " + ex.getErrorText());
 		}
 
