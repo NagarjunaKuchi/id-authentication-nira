@@ -197,7 +197,7 @@ public class BioMatcherUtil {
 		int index = 0;
 		if (reqInfo.keySet().stream().noneMatch(key -> key.startsWith(IdAuthCommonConstants.UNKNOWN_BIO))) {
 			reqInfoObj = new BIR[reqInfo.size()];
-			entityInfoObj = new BIR[reqInfo.size()];
+			entityInfoObj = new BIR[entityInfo.size()];
 	
 			for (Map.Entry<String, String> e : reqInfo.entrySet()) {
 				String key = e.getKey();
