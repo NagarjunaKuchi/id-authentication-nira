@@ -85,16 +85,39 @@ public class BioMatcherUtil {
 			Map<String, Object> properties) throws IdAuthenticationBusinessException {
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Inside match method");
 		
-		IdMapping[] idMappings = (IdMapping[]) properties.get(IdMapping.class.getSimpleName()); 
+		IdMapping[] idMappings = (IdMapping[]) properties.get(IdMapping.class.getSimpleName());
+		logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+				"Probe keys: " + probe.keySet() + ", Gallery keys: " + gallery.keySet());
+
+		logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+				"Gallery values null/empty: " + gallery.entrySet().stream()
+						.collect(Collectors.toMap(
+								Map.Entry::getKey,
+								e -> e.getValue() == null || e.getValue().isEmpty()
+						)));
+
+		logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+				"UNKNOWN_BIO present: " + probe.keySet().stream()
+						.anyMatch(key -> key.startsWith(IdAuthCommonConstants.UNKNOWN_BIO)));
+
 		BIR[][] objArrays = getBirValues(probe, gallery, idMappings);
+
+		logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+				"Request BIR count: " + objArrays[0].length
+						+ ", Gallery BIR count: " + objArrays[1].length);
+
+
 		BIR[] reqInfoObj = objArrays[0];
 		BIR[] entityBIR = objArrays[1];
+
 		
 		Map<BiometricType, List<BIR>> reqBirByType =  getBirByType(reqInfoObj);
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Sample BIR Type count: " + reqBirByType.size());
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Sample BIR Types: " + reqBirByType.keySet().stream().map(BiometricType::name).collect(Collectors.joining(",")));
 		
 		Map<BiometricType, List<BIR>> entityBirByType = getBirByType(entityBIR);
+		logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+				"Gallery BIR types: " + entityBirByType.keySet());
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Gallery BIR Type count: " + entityBirByType.size());
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Gallery BIR Types: " + entityBirByType.keySet().stream().map(BiometricType::name).collect(Collectors.joining(",")));
 
@@ -108,10 +131,31 @@ public class BioMatcherUtil {
 							BiometricFunction.MATCH);
 					logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "bioProvider - " + bioProvider.getClass().getCanonicalName());
 					List<BIR> sample = reqBirByType.get(modality);
-					List<BIR> record = entityBirByType.get(modality);
+//					List<BIR> record = entityBirByType.get(modality);
+					List<BIR> record = entityBirByType.getOrDefault(modality, Collections.emptyList())
+							.stream()
+							.filter(bir -> bir.getBdb() != null && bir.getBdb().length > 0)
+							.collect(Collectors.collectingAndThen(
+									Collectors.toList(),
+									list -> list.isEmpty() ? null : list));
+
+
+					logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+							"Modality: " + modality
+									+ ", Sample count: " + (sample == null ? "null" : sample.size())
+									+ ", Gallery count: " + (record == null ? "null" : record.size()));
+
 					if(sample != null) {
 						logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "sample birs list is not null");
 						if(record != null) {
+							logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+									"Gallery BDB null: " + record.stream()
+											.map(bir -> bir.getBdb() == null)
+											.collect(Collectors.toList())
+											+ ", BDBInfo null: " + record.stream()
+											.map(bir -> bir.getBdbInfo() == null)
+											.collect(Collectors.toList()));
+
 							logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "record birs list is not null");
 							Map<String, String> flags = new HashMap<>();
 							flags.put("uniqueRefID", UUID.randomUUID().toString());
@@ -152,7 +196,7 @@ public class BioMatcherUtil {
 								break;
 							}
 						} else {
-							logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "record birs list is null");
+							logger.info(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "record birs list is null");
 							throw new IdAuthenticationBusinessException(IdAuthenticationErrorConstants.BIOMETRIC_MISSING.getErrorCode(), 
 									String.format(IdAuthenticationErrorConstants.BIOMETRIC_MISSING.getErrorMessage(), modality));
 						}
