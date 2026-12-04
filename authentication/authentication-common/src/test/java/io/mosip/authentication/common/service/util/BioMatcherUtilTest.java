@@ -2,9 +2,11 @@ package io.mosip.authentication.common.service.util;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.fail;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -12,6 +14,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.AdditionalMatchers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -28,6 +31,9 @@ import io.mosip.authentication.core.exception.IdAuthenticationBusinessException;
 import io.mosip.authentication.core.spi.indauth.match.IdInfoFetcher;
 import io.mosip.authentication.core.spi.indauth.match.IdMapping;
 import io.mosip.kernel.biometrics.constant.BiometricType;
+import io.mosip.kernel.biometrics.entities.BDBInfo;
+import io.mosip.kernel.biometrics.entities.BIR;
+import io.mosip.kernel.biometrics.spi.CbeffUtil;
 import io.mosip.kernel.biosdk.provider.factory.BioAPIFactory;
 import io.mosip.kernel.biosdk.provider.spi.iBioProviderApi;
 import io.mosip.kernel.core.bioapi.exception.BiometricException;
@@ -304,6 +310,87 @@ public class BioMatcherUtilTest {
 		
 		bioMatcherUtil.match(reqInfo, entityInfo, Collections.emptyMap());
 
+	}
+
+	private static BIR galleryBir(byte[] bdb) {
+		BDBInfo info = new BDBInfo.BDBInfoBuilder().withType(Collections.singletonList(BiometricType.FINGER)).build();
+		return new BIR.BIRBuilder().withBdb(bdb).withBdbInfo(info).build();
+	}
+
+	@Test
+	public void testGalleryWithOnlyEmptyBdbIsReportedAsBiometricMissing() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+		ReflectionTestUtils.setField(bioMatcherUtil, "cbeffUtil", cbeffUtil);
+		Mockito.when(cbeffUtil.getBIRDataFromXML(Mockito.any())).thenReturn(List.of(galleryBir(new byte[0])));
+		Mockito.when(idInfoFetcher.getTypeForIdName(Mockito.anyString(), Mockito.any())).thenReturn(Optional.of(BiometricType.FINGER.value()));
+		iBioProviderApi provider = Mockito.mock(iBioProviderApi.class);
+		Mockito.when(bioApiFactory.getBioProvider(Mockito.any(), Mockito.any())).thenReturn(provider);
+
+		Map<String, String> probe = new HashMap<>();
+		probe.put("Finger", value);
+		Map<String, String> gallery = new HashMap<>();
+		gallery.put("Finger", "<cbeff/>");
+		HashMap<String, Object> properties = new HashMap<>();
+		properties.put(IdMapping.class.getSimpleName(), new IdMapping[0]);
+
+		try {
+			bioMatcherUtil.match(probe, gallery, properties);
+			fail("Expected BIOMETRIC_MISSING");
+		} catch (IdAuthenticationBusinessException e) {
+			assertEquals(IdAuthenticationErrorConstants.BIOMETRIC_MISSING.getErrorCode(), e.getErrorCode());
+		}
+		Mockito.verifyZeroInteractions(provider);
+	}
+
+	@Test
+	public void testSdkReceivesOnlyGallerySegmentsWithData() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+		ReflectionTestUtils.setField(bioMatcherUtil, "cbeffUtil", cbeffUtil);
+		Mockito.when(cbeffUtil.getBIRDataFromXML(Mockito.eq("A".getBytes()))).thenReturn(List.of(galleryBir(new byte[] { 1, 2 })));
+		Mockito.when(cbeffUtil.getBIRDataFromXML(Mockito.eq("B".getBytes()))).thenReturn(List.of(galleryBir(new byte[0])));
+		Mockito.when(idInfoFetcher.getTypeForIdName(Mockito.anyString(), Mockito.any())).thenReturn(Optional.of(BiometricType.FINGER.value()));
+		iBioProviderApi provider = Mockito.mock(iBioProviderApi.class);
+		Mockito.when(bioApiFactory.getBioProvider(Mockito.any(), Mockito.any())).thenReturn(provider);
+		Mockito.when(provider.verify(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(true);
+
+		Map<String, String> probe = new HashMap<>();
+		probe.put("Finger", value);
+		probe.put("Finger 2", value);
+		Map<String, String> gallery = new HashMap<>();
+		gallery.put("Finger", "A");
+		gallery.put("Finger 2", "B");
+		HashMap<String, Object> properties = new HashMap<>();
+		properties.put(IdMapping.class.getSimpleName(), new IdMapping[0]);
+
+		double result = bioMatcherUtil.match(probe, gallery, properties);
+
+		assertEquals(0, Double.compare(SUCCESS_SCORE, result));
+		ArgumentCaptor<List<BIR>> record = ArgumentCaptor.forClass(List.class);
+		Mockito.verify(provider).verify(Mockito.any(), record.capture(), Mockito.any(), Mockito.any());
+		assertEquals(1, record.getValue().size());
+		assertEquals(2, record.getValue().get(0).getBdb().length);
+	}
+
+	@Test
+	public void testProbeSegmentWithoutGalleryEntryIsReportedAsBiometricMissing() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+		ReflectionTestUtils.setField(bioMatcherUtil, "cbeffUtil", cbeffUtil);
+		Mockito.when(cbeffUtil.getBIRDataFromXML(Mockito.any())).thenReturn(List.of(galleryBir(new byte[] { 1 })));
+		Mockito.when(idInfoFetcher.getTypeForIdName(Mockito.anyString(), Mockito.any())).thenReturn(Optional.of(BiometricType.FINGER.value()));
+		Map<String, String> probe = new HashMap<>();
+		probe.put("Finger", value);
+		probe.put("Finger 2", value);
+		Map<String, String> gallery = new HashMap<>();
+		gallery.put("Finger", "A");
+		HashMap<String, Object> properties = new HashMap<>();
+		properties.put(IdMapping.class.getSimpleName(), new IdMapping[0]);
+
+		try {
+			bioMatcherUtil.match(probe, gallery, properties);
+			fail("Expected BIOMETRIC_MISSING");
+		} catch (IdAuthenticationBusinessException e) {
+			assertEquals(IdAuthenticationErrorConstants.BIOMETRIC_MISSING.getErrorCode(), e.getErrorCode());
+		}
 	}
 
 }

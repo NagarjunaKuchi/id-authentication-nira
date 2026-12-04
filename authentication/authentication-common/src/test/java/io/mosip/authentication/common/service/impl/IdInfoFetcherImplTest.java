@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -37,6 +40,10 @@ import io.mosip.authentication.core.spi.bioauth.CbeffDocType;
 import io.mosip.authentication.core.spi.indauth.match.IdMapping;
 import io.mosip.authentication.core.util.DemoNormalizer;
 import io.mosip.kernel.biometrics.constant.BiometricType;
+import io.mosip.kernel.biometrics.entities.BDBInfo;
+import io.mosip.kernel.biometrics.entities.BIR;
+import io.mosip.kernel.biometrics.entities.RegistryIDType;
+import io.mosip.kernel.biometrics.spi.CbeffUtil;
 
 @ContextConfiguration(classes = { TestContext.class, WebApplicationContext.class, IDAMappingFactory.class,
 		IDAMappingConfig.class })
@@ -201,4 +208,85 @@ public class IdInfoFetcherImplTest {
 		List<String> list = ReflectionTestUtils.invokeMethod(idInfoFetcherImpl, "getBioAttributeNames", CbeffDocType.IRIS,BioMatchType.MULTI_MODAL,idEntity);
 		assertFalse(list.isEmpty());
 	}
+
+	// ---- gallery sanitising: segments without biometric data must not reach the SDK ----
+
+	private static final String ORIGINAL_CBEFF = "<original-cbeff/>";
+
+	private static BIR fingerBir(String side, byte[] bdb) {
+		RegistryIDType format = new RegistryIDType();
+		format.setType("7");
+		BDBInfo info = new BDBInfo.BDBInfoBuilder().withType(Collections.singletonList(BiometricType.FINGER))
+				.withSubtype(Arrays.asList(side, "Index Finger")).withFormat(format).build();
+		return new BIR.BIRBuilder().withBdb(bdb).withBdbInfo(info).build();
+	}
+
+	private Map<String, Map.Entry<String, List<IdentityInfoDTO>>> fetchFingerGallery(CbeffUtil cbeffUtil,
+			BIR... birsInCbeff) throws Exception {
+		Mockito.when(cbeffUtil.getBIRDataFromXMLType(Mockito.any(), Mockito.anyString()))
+				.thenReturn(Arrays.asList(birsInCbeff));
+		ReflectionTestUtils.setField(idInfoFetcherImpl, "cbeffUtil", cbeffUtil);
+		IdentityInfoDTO stored = new IdentityInfoDTO();
+		stored.setValue(ORIGINAL_CBEFF);
+		Map<String, List<IdentityInfoDTO>> idEntity = new HashMap<>();
+		idEntity.put("Finger", Collections.singletonList(stored));
+		return idInfoFetcherImpl.getCbeffValues(idEntity, new CbeffDocType[] { CbeffDocType.FINGER },
+				BioMatchType.FGRIMG_COMPOSITE);
+	}
+
+	private static String valueOf(Map.Entry<String, List<IdentityInfoDTO>> entry) {
+		return entry.getValue().get(0).getValue();
+	}
+
+	@Test
+	public void testGalleryDropsEmptySegmentsAndDoesNotReuseOriginalCbeff() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+		BIR usable = fingerBir("Left", new byte[] { 1 });
+		BIR placeholder = fingerBir("Right", new byte[0]);
+		Mockito.when(cbeffUtil.createXML(Collections.singletonList(usable))).thenReturn("<usable/>".getBytes());
+
+		Map<String, Map.Entry<String, List<IdentityInfoDTO>>> gallery = fetchFingerGallery(cbeffUtil, usable,
+				placeholder);
+
+		assertEquals(1, gallery.size());
+		// The original cbeff still contains the placeholder, so only the re-serialised segment may be returned.
+		assertEquals("<usable/>", valueOf(gallery.values().iterator().next()));
+		Mockito.verify(cbeffUtil, Mockito.never()).createXML(Collections.singletonList(placeholder));
+	}
+
+	@Test
+	public void testGalleryIsEmptyWhenEverySegmentIsEmpty() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+
+		Map<String, Map.Entry<String, List<IdentityInfoDTO>>> gallery = fetchFingerGallery(cbeffUtil,
+				fingerBir("Left", new byte[0]), fingerBir("Right", null));
+
+		assertTrue(gallery.isEmpty());
+	}
+
+	@Test
+	public void testGalleryKeepsOriginalCbeffWhenSingleSegmentHasData() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+
+		Map<String, Map.Entry<String, List<IdentityInfoDTO>>> gallery = fetchFingerGallery(cbeffUtil,
+				fingerBir("Left", new byte[] { 1 }));
+
+		assertEquals(1, gallery.size());
+		assertEquals(ORIGINAL_CBEFF, valueOf(gallery.values().iterator().next()));
+		Mockito.verify(cbeffUtil, Mockito.never()).createXML(Mockito.anyList());
+	}
+
+	@Test
+	public void testGalleryReSerialisesEachSegmentWhenAllHaveData() throws Exception {
+		CbeffUtil cbeffUtil = Mockito.mock(CbeffUtil.class);
+		BIR left = fingerBir("Left", new byte[] { 1 });
+		BIR right = fingerBir("Right", new byte[] { 2 });
+		Mockito.when(cbeffUtil.createXML(Collections.singletonList(left))).thenReturn("<left/>".getBytes());
+		Mockito.when(cbeffUtil.createXML(Collections.singletonList(right))).thenReturn("<right/>".getBytes());
+
+		Map<String, Map.Entry<String, List<IdentityInfoDTO>>> gallery = fetchFingerGallery(cbeffUtil, left, right);
+
+		assertEquals(2, gallery.size());
+	}
+
 }
