@@ -309,12 +309,12 @@ public class IdInfoHelper {
 		Map<String, String> identityValuesMapWithLang = getIdentityValuesMap(matchType, propertyNames, language,
 				identityInfos);
 		mosipLogger.info(IdAuthCommonConstants.SESSION_ID, this.getClass().getSimpleName(), "getIdEntityInfoMap",
-				"Identity values map with language: " + identityValuesMapWithLang);
+				"Identity values map with language, keys: " + identityValuesMapWithLang.keySet());
 
 		Map<String, String> identityValuesMapWithoutLang = getIdentityValuesMap(matchType, propertyNames, null,
 				identityInfos);
 		mosipLogger.info(IdAuthCommonConstants.SESSION_ID, this.getClass().getSimpleName(), "getIdEntityInfoMap",
-				"Identity values map without language: " + identityValuesMapWithoutLang);
+				"Identity values map without language, keys: " + identityValuesMapWithoutLang.keySet());
 
 		Map<String, String> mergedMap = mergeNonNullValues(identityValuesMapWithLang, identityValuesMapWithoutLang);
 		mosipLogger.info(IdAuthCommonConstants.SESSION_ID, this.getClass().getSimpleName(), "getIdEntityInfoMap",

@@ -16,6 +16,8 @@ import java.util.stream.Stream;
 
 import io.mosip.authentication.common.service.impl.match.KeyBindedTokenAuthType;
 import io.mosip.authentication.common.service.util.KeyBindedTokenMatcherUtil;
+import io.mosip.authentication.core.logger.IdaLogger;
+import io.mosip.kernel.core.logger.spi.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,7 @@ import io.mosip.authentication.common.service.integration.MasterDataManager;
 import io.mosip.authentication.common.service.integration.OTPManager;
 import io.mosip.authentication.common.service.integration.PasswordComparator;
 import io.mosip.authentication.common.service.util.BioMatcherUtil;
+import io.mosip.authentication.common.service.util.BiometricGallerySanitizer;
 import io.mosip.authentication.common.service.util.EnvUtil;
 import io.mosip.authentication.core.constant.IdAuthCommonConstants;
 import io.mosip.authentication.core.constant.IdAuthConfigKeyConstants;
@@ -101,6 +104,8 @@ public class IdInfoFetcherImpl implements IdInfoFetcher {
 
 	@Autowired(required = false)
 	private PasswordComparator passwordComparator;
+
+	private static Logger mosipLogger = IdaLogger.getLogger(IdInfoFetcherImpl.class);
 	
 	/**
 	 * Gets the demo normalizer.
@@ -337,7 +342,16 @@ public class IdInfoFetcherImpl implements IdInfoFetcher {
 		Map<String, String> birBasedOnType;
 		try {
 			
-			List<BIR> birDataFromXMLType = cbeffUtil.getBIRDataFromXMLType(biometricCbeff.getBytes(), type.getName());
+			List<BIR> allBirsOfType = cbeffUtil.getBIRDataFromXMLType(biometricCbeff.getBytes(), type.getName());
+			// Segments without biometric data (e.g. placeholders stored for biometric exceptions)
+			// cannot be matched, so they are removed from the gallery here, once, for all consumers.
+			List<BIR> birDataFromXMLType = BiometricGallerySanitizer.withBdb(allBirsOfType);
+			boolean droppedEmptySegments = allBirsOfType != null && birDataFromXMLType.size() != allBirsOfType.size();
+			if (droppedEmptySegments) {
+				mosipLogger.info(IdAuthCommonConstants.SESSION_ID, this.getClass().getSimpleName(),
+						"getCbeffValuesForCbeffDocType", "Ignored " + (allBirsOfType.size() - birDataFromXMLType.size())
+								+ " segment(s) without biometric data for type: " + type.getName());
+			}
 			Function<? super BIR, ? extends String> keyFunction = bir -> {
 				BDBInfo bdbInfo = bir.getBdbInfo();
 				return bdbInfo.getType().get(0).toString() + "_" 
@@ -345,7 +359,7 @@ public class IdInfoFetcherImpl implements IdInfoFetcher {
 						+ (bdbInfo.getSubtype().size() > 1 ?  " "  + bdbInfo.getSubtype().get(1) : "") + "_" 
 						+ bdbInfo.getFormat().getType();
 			};
-			if(birDataFromXMLType.size() == 1) {
+			if(birDataFromXMLType.size() == 1 && !droppedEmptySegments) {
 				//This is the segmented cbeff
 				//This is the most possible case
 				birBasedOnType = birDataFromXMLType.stream().collect(Collectors.toMap(keyFunction, bir -> biometricCbeff));
@@ -353,7 +367,8 @@ public class IdInfoFetcherImpl implements IdInfoFetcher {
 				//This is unlikely
 				birBasedOnType = Collections.emptyMap();
 			} else {
-				//If size is more than one, which is unlikely
+				//If size is more than one, which is unlikely, or if empty segments were dropped:
+				//the original cbeff must not be reused as it still contains the dropped segments
 				birBasedOnType = birDataFromXMLType.stream().collect(Collectors.toMap(keyFunction, bir -> {
 					try {
 						return new String(cbeffUtil.createXML(List.of(bir)));
