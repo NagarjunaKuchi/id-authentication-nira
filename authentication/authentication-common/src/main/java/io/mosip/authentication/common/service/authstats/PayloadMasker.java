@@ -1,4 +1,4 @@
-package io.mosip.authentication.common.service.payloadlog;
+package io.mosip.authentication.common.service.authstats;
 
 import java.io.IOException;
 import java.util.Iterator;

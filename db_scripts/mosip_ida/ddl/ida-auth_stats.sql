@@ -70,7 +70,7 @@ COMMENT ON COLUMN ida.auth_request_detail.http_status IS 'HTTP Status : HTTP sta
 COMMENT ON COLUMN ida.auth_request_detail.response_status IS 'Response Status : HTTP status and business outcome, for ex., 200/SUCCESS, 200/FAILED, 200/ERROR.';
 COMMENT ON COLUMN ida.auth_request_detail.error_code IS 'Error Code : First error code returned, for ex., IDA-MLC-007.';
 COMMENT ON COLUMN ida.auth_request_detail.error_message IS 'Error Message : Error code and text when the request failed.';
-COMMENT ON COLUMN ida.auth_request_detail.failure_stage IS 'Failure Stage : Stage at which the request failed, for ex., VALIDATION, GALLERY_READ, BIO_MATCH, BIOSDK_CLIENT, BIOSDK_VENDOR, OTHER. Null on success.';
+COMMENT ON COLUMN ida.auth_request_detail.failure_stage IS 'Failure Stage : Stage at which the request failed: REQUEST_REJECTED (never reached a decrypted request), UNHANDLED_EXCEPTION (IDA-MLC-007 from an unhandled exception), BIOSDK_EXCEPTION (a BioSDK call threw), BIO_NOT_MATCHED (SDK returned no match), BUSINESS_FAILURE (any other failure). Null on success.';
 COMMENT ON COLUMN ida.auth_request_detail.exception_class IS 'Exception Class : Class name of the exception that ended the request, if any.';
 COMMENT ON COLUMN ida.auth_request_detail.request_dtimes IS 'Request Datetimestamp : UTC time at which the request was received.';
 COMMENT ON COLUMN ida.auth_request_detail.response_dtimes IS 'Response Datetimestamp : UTC time at which the response was generated.';
@@ -185,7 +185,7 @@ COMMENT ON COLUMN ida.auth_biosdk_call.del_dtimes IS 'Deleted DateTimestamp : Da
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. auth_request_payload : raw masked request/response, captured ON DEMAND only
---    Newer alternative to ida.nira_decrypted_payload_log (which is left unchanged). Request-level facts (endpoint, status, error, timing)
+--    Replaces ida.nira_decrypted_payload_log (no longer written by IDA; an existing table and its data are left in place). Request-level facts (endpoint, status, error, timing)
 --    live in auth_request_detail; only the raw bodies are kept here. Same id as auth_request_detail.id.
 -- ---------------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS ida.auth_request_payload(
@@ -208,7 +208,7 @@ CREATE INDEX IF NOT EXISTS ind_authreqpld_expires ON ida.auth_request_payload (e
 
 COMMENT ON TABLE ida.auth_request_payload IS 'Authentication Request Payload : Optional, on-demand diagnostic copy of the decrypted authentication request and plaintext response (before signing) with sensitive fields masked. Short retention.';
 COMMENT ON COLUMN ida.auth_request_payload.id IS 'ID : Same id as auth_request_detail.id; one record per captured request.';
-COMMENT ON COLUMN ida.auth_request_payload.capture_reason IS 'Capture Reason : Why this request was captured, for ex., ALL, ERRORS_ONLY, SAMPLED, PARTNER, INDIVIDUAL.';
+COMMENT ON COLUMN ida.auth_request_payload.capture_reason IS 'Capture Reason : Why this request was captured. Currently always ALL (captured while nira.logging.auth-payload.enabled=true).';
 COMMENT ON COLUMN ida.auth_request_payload.decrypted_request IS 'Decrypted Request : JSON of the request after decryption, with sensitive fields masked. Null if decryption failed or the call has no body.';
 COMMENT ON COLUMN ida.auth_request_payload.decrypted_response IS 'Decrypted Response : Plaintext JSON response before signing, with sensitive fields masked.';
 COMMENT ON COLUMN ida.auth_request_payload.request_dtimes IS 'Request Datetimestamp : UTC time at which the request was received.';

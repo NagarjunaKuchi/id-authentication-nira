@@ -36,7 +36,6 @@ import io.mosip.authentication.common.service.entity.AuthRequestBioEntity;
 import io.mosip.authentication.common.service.entity.AuthRequestDetailEntity;
 import io.mosip.authentication.common.service.entity.AuthRequestPayloadEntity;
 import io.mosip.authentication.common.service.entity.AuthStatsBaseEntity;
-import io.mosip.authentication.common.service.payloadlog.PayloadMasker;
 import io.mosip.authentication.common.service.repository.AuthBioSdkCallRepository;
 import io.mosip.authentication.common.service.repository.AuthRequestBioRepository;
 import io.mosip.authentication.common.service.repository.AuthRequestDetailRepository;
@@ -119,8 +118,8 @@ public class AuthStatsService {
 			@Value("${nira.logging.auth-payload.enabled:false}") boolean payloadSwitch,
 			@Value("${nira.logging.auth-payload.retention-days:7}") int payloadRetentionDays,
 			@Value("${nira.logging.auth-stats.ref-id-salt:}") String refIdSalt,
-			@Value("${nira.logging.decrypted-payload.masked-fields:bioValue,requestSessionKey,sessionKey,requestHMAC,otp,pin,password}") String maskedFields,
-			@Value("${nira.logging.decrypted-payload.partially-masked-fields:individualId}") String partiallyMaskedFields,
+			@Value("${nira.logging.auth-payload.masked-fields:${nira.logging.decrypted-payload.masked-fields:bioValue,requestSessionKey,sessionKey,requestHMAC,otp,pin,password}}") String maskedFields,
+			@Value("${nira.logging.auth-payload.partially-masked-fields:${nira.logging.decrypted-payload.partially-masked-fields:individualId}}") String partiallyMaskedFields,
 			@Value("${nira.logging.auth-stats.async.pool-size:2}") int poolSize,
 			@Value("${nira.logging.auth-stats.async.queue-capacity:1000}") int queueCapacity) {
 		this(detailRepository, bioRepository, callRepository, payloadRepository, mapper, statsEnabled, payloadSwitch,
