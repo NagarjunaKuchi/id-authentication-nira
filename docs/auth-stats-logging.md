@@ -62,6 +62,8 @@ Production / default: leave both `enabled` keys unset (`false`).
 - `auth_biosdk_call`: one row per BioSDK `verify()` call from `BioMatcherUtil`: modality, segment counts, sizes, result, latency, exception.
 - `auth_request_payload`: masked decrypted request and plaintext response (before signing).
 
+`auth_biosdk_call.call_status`: `MATCHED`, `NOT_MATCHED`, `EXCEPTION`, `SKIPPED_NO_PROBE_DATA`. The last means the probe had no biometric data (or fewer bytes than `ida.biosdk.min-bdb-bytes`, default 1; the Tech5 SDK ignores segments of 10 bytes or fewer, so 11 stops those too), so the SDK was not called and the modality counts as not matched.
+
 `failure_stage`: `REQUEST_REJECTED`, `UNHANDLED_EXCEPTION` (IDA-MLC-007 from an unhandled exception; `exception_class` holds the cause), `BIOSDK_EXCEPTION`, `BIO_NOT_MATCHED`, `BUSINESS_FAILURE`; null on success.
 
 ## Database

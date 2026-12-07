@@ -78,6 +78,15 @@ public class BioMatcherUtil {
 	 * which is raw biometric data, is written to {@link #debugDumpDir}. Keep it
 	 * disabled unless investigating an SDK issue.
 	 */
+	/**
+	 * Smallest BDB size, in bytes, that is sent to the Bio SDK as a probe or gallery
+	 * segment. Segments below it carry no usable biometric data. The default of 1
+	 * only removes empty segments; the Tech5 SDK ignores segments of 10 bytes or
+	 * fewer, so set 11 to also stop sending those.
+	 */
+	@Value("${ida.biosdk.min-bdb-bytes:1}")
+	private int minBdbBytes;
+
 	@Value("${ida.biosdk.debug.dump.enabled:false}")
 	private boolean debugDumpEnabled;
 
@@ -124,7 +133,23 @@ public class BioMatcherUtil {
 					logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "bioProvider - " + bioProvider.getClass().getCanonicalName());
 					List<BIR> sample = reqBirByType.get(modality);
 					// The gallery is already cleaned when it is built (IdInfoFetcherImpl); this is only a safety net.
-					List<BIR> record = BiometricGallerySanitizer.withBdb(entityBirByType.get(modality));
+					List<BIR> record = BiometricGallerySanitizer.withBdb(entityBirByType.get(modality), minBdbBytes);
+					if (sample != null) {
+						int requested = sample.size();
+						sample = BiometricGallerySanitizer.withBdb(sample, minBdbBytes);
+						if (sample.isEmpty()) {
+							// Nothing to compare. Calling the SDK would only make the vendor answer
+							// MISSING_INPUT_PARAMETER, which the SDK client cannot parse, and the request
+							// would end as IDA-MLC-007. A capture without biometric data is a failed match.
+							logger.warn(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+									"Skipping Bio SDK call for " + modality + ": none of the " + requested
+											+ " probe segment(s) carries biometric data (min bytes " + Math.max(1, minBdbBytes) + ")");
+							AuthStatsHolder.recordSkippedNoProbeData(modality.name(), requested, record.size(),
+									bdbBytes(record));
+							res = false;
+							break;
+						}
+					}
 					logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
 							"Modality: " + modality + ", sample count: " + (sample == null ? 0 : sample.size())
 									+ ", gallery count: " + record.size());
@@ -147,6 +172,9 @@ public class BioMatcherUtil {
 								sdkResult = res;
 							} catch (RuntimeException e) {
 								sdkError = e;
+								logger.error(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction",
+										"Bio SDK verify failed for " + modality + " (probe segments " + sample.size()
+												+ ", gallery segments " + record.size() + "): " + describeSdkFailure(e));
 								throw e;
 							} finally {
 								// Auth statistics (nira.logging.auth-stats.enabled); no-op when disabled.
@@ -179,6 +207,28 @@ public class BioMatcherUtil {
 		logger.debug(IdAuthCommonConstants.SESSION_ID, "IDA", "matchFunction", "Match Result: " + res);
 	
 		return res ? (double)  100 : (double) 0;
+	}
+
+	/**
+	 * Names the vendor error behind an SDK failure. When the vendor answers with its
+	 * error list as plain strings, for example ["MISSING_INPUT_PARAMETER"], the SDK
+	 * client fails to parse it and only a parsing error surfaces; this puts the vendor
+	 * code back into the log.
+	 */
+	private static String describeSdkFailure(Throwable error) {
+		StringBuilder sb = new StringBuilder();
+		for (Throwable t = error; t != null && sb.length() < 600; t = t.getCause() == t ? null : t.getCause()) {
+			if (sb.length() > 0) {
+				sb.append(" <- ");
+			}
+			sb.append(t.getClass().getSimpleName()).append(": ").append(t.getMessage());
+		}
+		String text = sb.toString();
+		if (text.contains("MISSING_INPUT_PARAMETER") && text.contains("ErrorDto")) {
+			text = "vendor error MISSING_INPUT_PARAMETER (returned as a plain string, not {code,message}, so the "
+					+ "SDK client could not parse it) | " + text;
+		}
+		return text;
 	}
 
 	/** Total BDB size in bytes of the given BIRs; sizes only, no biometric data is read out. */

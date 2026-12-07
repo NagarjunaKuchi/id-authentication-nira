@@ -36,6 +36,23 @@ public final class BiometricGallerySanitizer {
 	}
 
 	/**
+	 * Returns the BIRs whose BDB has at least {@code minBdbBytes} bytes (and at
+	 * least one byte), in their original order.
+	 *
+	 * @param birs        the birs, may be null
+	 * @param minBdbBytes smallest BDB size accepted; values below 1 mean 1
+	 * @return a new list, never null, possibly empty
+	 */
+	public static List<BIR> withBdb(List<BIR> birs, int minBdbBytes) {
+		if (birs == null || birs.isEmpty()) {
+			return Collections.emptyList();
+		}
+		int min = Math.max(1, minBdbBytes);
+		return birs.stream().filter(bir -> bir != null && bir.getBdb() != null && bir.getBdb().length >= min)
+				.collect(Collectors.toList());
+	}
+
+	/**
 	 * Returns the BIRs that carry biometric data, in their original order.
 	 *
 	 * @param birs the birs, may be null

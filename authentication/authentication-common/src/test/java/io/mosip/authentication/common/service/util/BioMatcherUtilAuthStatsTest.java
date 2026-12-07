@@ -6,6 +6,8 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -67,7 +69,11 @@ public class BioMatcherUtilAuthStatsTest {
 	}
 
 	private double match(int entries) throws Exception {
-		String probe = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[20]);
+		return match(entries, 20);
+	}
+
+	private double match(int entries, int probeBytes) throws Exception {
+		String probe = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[probeBytes]);
 		String[] names = { "Left IndexFinger", "Left MiddleFinger" };
 		Map<String, String> req = new LinkedHashMap<>();
 		Map<String, String> ent = new LinkedHashMap<>();
@@ -117,5 +123,36 @@ public class BioMatcherUtilAuthStatsTest {
 		when(provider.verify(any(), any(), any(), any())).thenReturn(true);
 		assertTrue(match(1) > 0);
 		assertEquals(0, ctx.getBioCalls().size());
+	}
+
+	@Test
+	public void probeBelowMinimumSizeSkipsTheSdkCallAndIsNotMatched() throws Exception {
+		ReflectionTestUtils.setField(util, "minBdbBytes", 11);
+		AuthStatsHolder.set(ctx);
+		assertEquals(0.0, match(1, 5), 0.0);
+		verify(provider, never()).verify(any(), any(), any(), any());
+		assertEquals(1, ctx.getBioCalls().size());
+		assertEquals(AuthStatsContext.CALL_SKIPPED_NO_PROBE_DATA, ctx.getBioCalls().get(0).getStatus());
+	}
+
+	@Test
+	public void probeAtMinimumSizeIsSentToTheSdk() throws Exception {
+		ReflectionTestUtils.setField(util, "minBdbBytes", 11);
+		when(provider.verify(any(), any(), any(), any())).thenReturn(true);
+		assertEquals(100.0, match(1, 11), 0.0);
+		verify(provider).verify(any(), any(), any(), any());
+	}
+
+	@Test
+	public void vendorErrorParseFailureStillPropagatesUnchanged() throws Exception {
+		RuntimeException parseFailure = new RuntimeException(new IllegalStateException(
+				"Cannot construct instance of `io.mosip.biosdk.client.dto.ErrorDto` from String value ('MISSING_INPUT_PARAMETER')"));
+		when(provider.verify(any(), any(), any(), any())).thenThrow(parseFailure);
+		try {
+			match(1);
+			fail("must propagate");
+		} catch (RuntimeException e) {
+			assertEquals(parseFailure, e);
+		}
 	}
 }

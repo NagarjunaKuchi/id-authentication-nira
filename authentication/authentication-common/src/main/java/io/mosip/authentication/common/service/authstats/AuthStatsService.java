@@ -351,7 +351,8 @@ public class AuthStatsService {
 			return STAGE_REQUEST_REJECTED;
 		}
 		boolean anyNotMatched = ctx.getBioCalls().stream()
-				.anyMatch(c -> AuthStatsContext.CALL_NOT_MATCHED.equals(c.getStatus()));
+				.anyMatch(c -> AuthStatsContext.CALL_NOT_MATCHED.equals(c.getStatus())
+						|| AuthStatsContext.CALL_SKIPPED_NO_PROBE_DATA.equals(c.getStatus()));
 		if (anyNotMatched) {
 			return STAGE_BIO_NOT_MATCHED;
 		}

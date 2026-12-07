@@ -18,6 +18,8 @@ public final class AuthStatsContext {
 	public static final String CALL_MATCHED = "MATCHED";
 	public static final String CALL_NOT_MATCHED = "NOT_MATCHED";
 	public static final String CALL_EXCEPTION = "EXCEPTION";
+	/** The SDK was not called because the probe had no usable biometric data. */
+	public static final String CALL_SKIPPED_NO_PROBE_DATA = "SKIPPED_NO_PROBE_DATA";
 
 	/** One BioSDK verify() call. Holds counts and sizes only, never biometric data. */
 	public static final class BioCall {
@@ -126,6 +128,12 @@ public final class AuthStatsContext {
 		bioCalls.add(new BioCall(bioCalls.size() + 1, modality, probeSegments, gallerySegments, probeBytes,
 				galleryBytes, status, matched, error == null ? null : error.getClass().getName(),
 				error == null ? null : error.getMessage(), latencyMs, callDtimes));
+	}
+
+	void addSkippedBioCall(String modality, int probeSegments, int gallerySegments, long galleryBytes,
+			LocalDateTime callDtimes) {
+		bioCalls.add(new BioCall(bioCalls.size() + 1, modality, probeSegments, gallerySegments, 0, galleryBytes,
+				CALL_SKIPPED_NO_PROBE_DATA, Boolean.FALSE, null, null, 0, callDtimes));
 	}
 
 	/** @return true only for the first caller, which then owns writing the record. */

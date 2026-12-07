@@ -193,7 +193,7 @@ COMMENT ON COLUMN ida.auth_biosdk_call.probe_segment_count IS 'Probe Segment Cou
 COMMENT ON COLUMN ida.auth_biosdk_call.gallery_segment_count IS 'Gallery Segment Count : Number of gallery (stored) segments sent in the call.';
 COMMENT ON COLUMN ida.auth_biosdk_call.probe_bdb_bytes IS 'Probe BDB Bytes : Total size in bytes of the probe biometric data sent.';
 COMMENT ON COLUMN ida.auth_biosdk_call.gallery_bdb_bytes IS 'Gallery BDB Bytes : Total size in bytes of the gallery biometric data sent.';
-COMMENT ON COLUMN ida.auth_biosdk_call.call_status IS 'Call Status : MATCHED, NOT_MATCHED or EXCEPTION.';
+COMMENT ON COLUMN ida.auth_biosdk_call.call_status IS 'Call Status : MATCHED, NOT_MATCHED, EXCEPTION, or SKIPPED_NO_PROBE_DATA (SDK not called because the probe carried no usable biometric data; counts as not matched).';
 COMMENT ON COLUMN ida.auth_biosdk_call.is_matched IS 'Is Matched : Result returned by the SDK provider; null if an exception occurred.';
 COMMENT ON COLUMN ida.auth_biosdk_call.exception_class IS 'Exception Class : Class name of the exception thrown by the call, if any.';
 COMMENT ON COLUMN ida.auth_biosdk_call.exception_message IS 'Exception Message : Message of the exception, which carries the vendor error code for client errors.';

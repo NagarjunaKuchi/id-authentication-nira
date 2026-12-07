@@ -55,6 +55,21 @@ public final class AuthStatsHolder {
 		}
 	}
 
+	/** Records a modality whose SDK call was skipped because the probe had no usable data. */
+	public static void recordSkippedNoProbeData(String modality, int probeSegments, int gallerySegments,
+			long galleryBytes) {
+		AuthStatsContext ctx = CURRENT.get();
+		if (ctx == null) {
+			return;
+		}
+		try {
+			ctx.addSkippedBioCall(modality, probeSegments, gallerySegments, galleryBytes,
+					DateUtils.getUTCCurrentDateTime());
+		} catch (RuntimeException e) {
+			// Statistics must never affect authentication.
+		}
+	}
+
 	/** Records an exception that the global exception handler turned into IDA-MLC-007. */
 	public static void recordUnhandled(Throwable error) {
 		AuthStatsContext ctx = CURRENT.get();
