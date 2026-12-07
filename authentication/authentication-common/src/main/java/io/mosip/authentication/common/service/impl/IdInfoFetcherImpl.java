@@ -16,6 +16,8 @@ import java.util.stream.Stream;
 
 import io.mosip.authentication.common.service.impl.match.KeyBindedTokenAuthType;
 import io.mosip.authentication.common.service.util.KeyBindedTokenMatcherUtil;
+import io.mosip.authentication.core.logger.IdaLogger;
+import io.mosip.kernel.core.logger.spi.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -102,6 +104,8 @@ public class IdInfoFetcherImpl implements IdInfoFetcher {
 
 	@Autowired(required = false)
 	private PasswordComparator passwordComparator;
+
+	private static Logger mosipLogger = IdaLogger.getLogger(IdInfoFetcherImpl.class);
 	
 	/**
 	 * Gets the demo normalizer.
