@@ -16,7 +16,45 @@ Optional, off by default. Replaces the earlier `nira_decrypted_payload_log` writ
 | on | off | statistics only |
 | on | on | statistics and raw payload |
 
-Other properties: `nira.logging.auth-payload.retention-days` (7, sets `expires_dtimes`), `nira.logging.auth-stats.ref-id-salt` (salt for the individual id hash; set it), `nira.logging.auth-payload.masked-fields` and `...partially-masked-fields` (fall back to the old `nira.logging.decrypted-payload.*` names, then to `bioValue,requestSessionKey,sessionKey,requestHMAC,otp,pin,password` / `individualId`), `nira.logging.auth-stats.async.pool-size` (2) and `...queue-capacity` (1000; when full, records are dropped with a warning).
+## All properties
+
+| Property | Default | Meaning |
+|---|---|---|
+| `nira.logging.auth-stats.enabled` | `false` | Statistics tables on or off. |
+| `nira.logging.auth-payload.enabled` | `false` | Raw payload table. Only works when the stats switch is on. |
+| `nira.logging.auth-payload.masked-fields` | `bioValue,requestSessionKey,sessionKey,requestHMAC,otp,pin,password` | JSON field names (any depth, case-insensitive) replaced with `****`. Falls back to the old `nira.logging.decrypted-payload.masked-fields`. |
+| `nira.logging.auth-payload.partially-masked-fields` | `individualId` | Fields that keep only their last 4 characters (`****7890`). Falls back to the old `nira.logging.decrypted-payload.partially-masked-fields`. |
+| `nira.logging.auth-payload.retention-days` | `7` | Sets `expires_dtimes` on payload rows (minimum 1). |
+| `nira.logging.auth-stats.ref-id-salt` | empty | Salt for the SHA-256 hash of the individual id in `auth_request_detail`. Set it. |
+| `nira.logging.auth-stats.async.pool-size` | `2` | Writer threads. |
+| `nira.logging.auth-stats.async.queue-capacity` | `1000` | Pending writes; when full, new records are dropped with a warning. |
+
+The old `nira.logging.decrypted-payload.enabled` and `...async.*` keys are no longer read.
+
+## Masking and storing an unmasked request
+
+There is no separate "unmasked" switch. Masking is always applied to `auth_request_payload`; what is masked is controlled by the two field lists above.
+
+- To see `individualId` in full, set `nira.logging.auth-payload.partially-masked-fields` to an empty value.
+- To see a fully masked field (for example `otp` or `pin`), remove it from `nira.logging.auth-payload.masked-fields`.
+- Keep `bioValue`, `requestSessionKey`, `sessionKey` and `requestHMAC` masked: they are large, sensitive and not needed to diagnose failures.
+- A body that is not valid JSON is never stored; the placeholder `[PAYLOAD NOT LOGGED: NOT VALID JSON]` is stored instead.
+- The statistics tables never hold a raw individual id, only the salted hash. No property changes that.
+
+Example for a troubleshooting environment:
+```yaml
+nira:
+  logging:
+    auth-stats:
+      enabled: true
+      ref-id-salt: <set from your secret store, do not commit>
+    auth-payload:
+      enabled: true
+      retention-days: 3
+      masked-fields: bioValue,requestSessionKey,sessionKey,requestHMAC,otp,pin,password
+      partially-masked-fields:
+```
+Production / default: leave both `enabled` keys unset (`false`).
 
 ## What is stored
 - `auth_request_detail`: one row per request (shape, outcome, error code, failure stage, timing). Endpoint is stored without the licence key and API key; the individual id only as a salted SHA-256 hash.
