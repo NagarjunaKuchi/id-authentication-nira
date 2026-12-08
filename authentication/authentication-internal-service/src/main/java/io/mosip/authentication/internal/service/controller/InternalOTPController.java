@@ -124,6 +124,9 @@ public class InternalOTPController {
 					.createAndSetAuthTxnBuilderMetadataToRequest(otpRequestDto, !isPartnerReq, partner);
 			
 			try {
+				if (Objects.nonNull(otpRequestDto.getIndividualId())) {
+					otpRequestDto.setIndividualId(otpRequestDto.getIndividualId().trim().toLowerCase());
+				}
 				String idType = Objects.nonNull(otpRequestDto.getIndividualIdType()) ? otpRequestDto.getIndividualIdType()
 						: idTypeUtil.getIdType(otpRequestDto.getIndividualId()).getType();
 				otpRequestDto.setIndividualIdType(idType);

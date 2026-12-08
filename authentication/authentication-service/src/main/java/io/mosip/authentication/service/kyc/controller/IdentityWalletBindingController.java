@@ -131,6 +131,9 @@ public class IdentityWalletBindingController {
 			AuthTransactionBuilder authTxnBuilder = authTransactionHelper
 					.createAndSetAuthTxnBuilderMetadataToRequest(identityKeyBindingRequestDTO, false, partner);
  			try {
+				if (Objects.nonNull(identityKeyBindingRequestDTO.getIndividualId())) {
+					identityKeyBindingRequestDTO.setIndividualId(identityKeyBindingRequestDTO.getIndividualId().trim().toLowerCase());
+				}
 				
 				String idType = Objects.nonNull(identityKeyBindingRequestDTO.getIndividualIdType()) ? identityKeyBindingRequestDTO.getIndividualIdType()
 						: idTypeUtil.getIdType(identityKeyBindingRequestDTO.getIndividualId()).getType();

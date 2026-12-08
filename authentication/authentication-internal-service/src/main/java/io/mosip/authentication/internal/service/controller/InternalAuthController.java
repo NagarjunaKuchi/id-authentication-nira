@@ -136,6 +136,9 @@ public class InternalAuthController {
 					.createAndSetAuthTxnBuilderMetadataToRequest(authRequestDTO, !isAuth, partner);
 	
 			try {
+				if (Objects.nonNull(authRequestDTO.getIndividualId())) {
+					authRequestDTO.setIndividualId(authRequestDTO.getIndividualId().trim().toLowerCase());
+				}
 				String idType = Objects.nonNull(authRequestDTO.getIndividualIdType()) ? authRequestDTO.getIndividualIdType()
 						: idTypeUtil.getIdType(authRequestDTO.getIndividualId()).getType();
 				authRequestDTO.setIndividualIdType(idType);
@@ -214,6 +217,9 @@ public class InternalAuthController {
 					.createAndSetAuthTxnBuilderMetadataToRequest(authRequestDTO, !isAuth, partner);
 	
 			try {
+				if (Objects.nonNull(authRequestDTO.getIndividualId())) {
+					authRequestDTO.setIndividualId(authRequestDTO.getIndividualId().trim().toLowerCase());
+				}
 				String idType = Objects.nonNull(authRequestDTO.getIndividualIdType()) ? authRequestDTO.getIndividualIdType()
 						: idTypeUtil.getIdType(authRequestDTO.getIndividualId()).getType();
 				authRequestDTO.setIndividualIdType(idType);
