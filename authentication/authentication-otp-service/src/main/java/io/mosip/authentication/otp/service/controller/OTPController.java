@@ -136,6 +136,9 @@ public class OTPController {
 					.createAndSetAuthTxnBuilderMetadataToRequest(otpRequestDto, !isPartnerReq, partner);
 			
 			try {
+				if (Objects.nonNull(otpRequestDto.getIndividualId())) {
+					otpRequestDto.setIndividualId(otpRequestDto.getIndividualId().trim().toLowerCase());
+				}
 				String idvidHash = securityManager.hash(otpRequestDto.getIndividualId());
 				String idType = Objects.nonNull(otpRequestDto.getIndividualIdType()) ? otpRequestDto.getIndividualIdType()
 						: idTypeUtil.getIdType(otpRequestDto.getIndividualId()).getType();
