@@ -23,5 +23,8 @@ public class AuthorizedRolesDto {
     private List<String> getauthtransactionsindividualid;
 	
 	private List<String> postotp;
+
+	/** Roles allowed to export an individual's biometrics as CBEFF (mosip.role.idauth.cbeffexport). */
+	private List<String> cbeffexport;
 	
 }	
