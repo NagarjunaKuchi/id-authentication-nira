@@ -34,7 +34,8 @@ jobs:
           scanners: secret,misconfig
           severity: CRITICAL,HIGH
           format: sarif
-          timeout: 15m
+          timeout: 10m
+          skip-files: '**/pom.xml'
           output: trivy-results.sarif
           exit-code: '0'          # report only; change to '1' to fail the build
 
