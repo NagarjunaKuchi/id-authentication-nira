@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   dependency-scan:
-    name: Dependency vulnerabilities (Trivy)
+    name: Secrets and misconfiguration (Trivy)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -31,10 +31,10 @@ jobs:
         with:
           scan-type: fs
           scan-ref: authentication
-          scanners: vuln,secret,misconfig
+          scanners: secret,misconfig
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
           format: sarif
+          timeout: 15m
           output: trivy-results.sarif
           exit-code: '0'          # report only; change to '1' to fail the build
 
@@ -44,17 +44,6 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
           category: trivy
-
-      - name: Trivy table output (fails on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: authentication
-          scanners: vuln
-          severity: CRITICAL
-          ignore-unfixed: true
-          format: table
-          exit-code: '0'          # set to '1' once the existing backlog is fixed
 
   osv-scan:
     name: Dependency vulnerabilities (OSV, resolved Maven tree)
