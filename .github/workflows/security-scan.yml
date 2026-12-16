@@ -39,7 +39,7 @@ jobs:
           exit-code: '0'          # report only; change to '1' to fail the build
 
       - name: Upload to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: trivy-results.sarif
@@ -124,13 +124,13 @@ jobs:
           java-version: '11'
           cache: maven
 
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: java-kotlin
           build-mode: none
           queries: security-extended
 
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           category: codeql-java
 
@@ -149,7 +149,7 @@ jobs:
           semgrep scan
           --config p/java --config p/owasp-top-ten --config p/secrets --config p/dockerfile
           --metrics=off --sarif --output semgrep.sarif authentication docker deploy.sh || true
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: semgrep.sarif
