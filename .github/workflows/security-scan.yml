@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Trivy filesystem scan (SARIF)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: authentication
@@ -46,7 +46,7 @@ jobs:
           category: trivy
 
       - name: Trivy table output (fails on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: authentication
