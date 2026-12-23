@@ -99,7 +99,9 @@ jobs:
             echo "No pom.xml changed, so this pull request adds no dependency"; exit 0
           fi
           GOBIN="$RUNNER_TEMP/bin" GOTOOLCHAIN=auto go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.0
-          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          # A full copy, not a git worktree: git-commit-id-plugin in this build cannot read a worktree.
+          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/base"
+          git -C "$RUNNER_TEMP/base" checkout -q --force "$BASE_SHA"
           scan() { # directory, output file
             (cd "$1/authentication" && mvn $MVN_FLAGS -q -DskipTests package org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom -DoutputFormat=json)
             code=0
