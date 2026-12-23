@@ -439,6 +439,8 @@
 				<configuration>
 					<skipTests>${skipTests}</skipTests>
 					<skip>false</skip>
+					<!-- A new JVM per test class: EnvUtil keeps settings in static fields, so classes sharing a JVM affect each other. -->
+					<reuseForks>false</reuseForks>
 					<argLine>
 						${argLine} --add-opens java.xml/jdk.xml.internal=ALL-UNNAMED --illegal-access=permit
 					</argLine>
