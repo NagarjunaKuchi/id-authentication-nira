@@ -1,0 +1,114 @@
+# The job names are the check names that the governance policy expects.
+name: CI gates
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+env:
+  MVN_FLAGS: -B -ntp -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: maven
+      - run: mvn $MVN_FLAGS -DskipTests package
+        working-directory: authentication
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: maven
+      - run: mvn $MVN_FLAGS install
+        working-directory: authentication
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 11
+      - name: Fetch Checkstyle from Maven Central
+        run: |
+          mkdir -p "$RUNNER_TEMP/cs"
+          cat > "$RUNNER_TEMP/cs/pom.xml" <<'POM'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>ci</groupId><artifactId>checkstyle</artifactId><version>1</version>
+            <dependencies>
+              <dependency><groupId>com.puppycrawl.tools</groupId><artifactId>checkstyle</artifactId><version>10.26.1</version></dependency>
+            </dependencies>
+          </project>
+          POM
+          mvn -B -ntp -q -f "$RUNNER_TEMP/cs/pom.xml" dependency:copy-dependencies -DoutputDirectory="$RUNNER_TEMP/cs/lib"
+      - name: Check the changed Java files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff -z --name-only --diff-filter=AMR "$BASE_SHA...$HEAD_SHA" -- '*.java' > "$RUNNER_TEMP/changed"
+          if [ ! -s "$RUNNER_TEMP/changed" ]; then echo "No Java files changed"; exit 0; fi
+          xargs -0 java -cp "$RUNNER_TEMP/cs/lib/*" com.puppycrawl.tools.checkstyle.Main -c .github/checkstyle.xml < "$RUNNER_TEMP/changed"
+
+  dependency-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: maven
+      - name: Scan and compare with the target branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE_SHA...$HEAD_SHA" -- '*pom.xml'; then
+            echo "No pom.xml changed, so this pull request adds no dependency"; exit 0
+          fi
+          GOBIN="$RUNNER_TEMP/bin" GOTOOLCHAIN=auto go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.0
+          # A full copy, not a git worktree: git-commit-id-plugin in this build cannot read a worktree.
+          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/base"
+          git -C "$RUNNER_TEMP/base" checkout -q --force "$BASE_SHA"
+          scan() { # directory, output file
+            (cd "$1/authentication" && mvn $MVN_FLAGS -q -DskipTests package org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom -DoutputFormat=json)
+            code=0
+            "$RUNNER_TEMP/bin/osv-scanner" scan source --format json -L "$1/authentication/target/bom.json" > "$2" || code=$?
+            # 0: nothing found, 1: vulnerabilities found. Anything else is a failed scan, not a clean one.
+            if [ "$code" -gt 1 ]; then echo "osv-scanner failed with exit code $code"; exit 1; fi
+          }
+          scan "$RUNNER_TEMP/base" "$RUNNER_TEMP/base.json"
+          scan "$GITHUB_WORKSPACE" "$RUNNER_TEMP/head.json"
+          python3 .github/scripts/new_vulnerabilities.py "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json"
